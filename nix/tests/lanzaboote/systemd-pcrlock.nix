@@ -8,6 +8,9 @@
 
     virtualisation.tpm.enable = true;
 
+    boot.initrd.systemd.enable = true;
+    boot.initrd.systemd.enableTpm2 = true;
+
     boot.initrd.systemd.storePaths = [
       "${config.systemd.package}/lib/systemd/systemd-pcrextend"
       "${pkgs.tpm2-tss}/lib"
@@ -22,12 +25,35 @@
       "systemd-pcrphase-sysinit.service"
     ];
 
+    boot.initrd.systemd.services.systemd-pcrphase-initrd = {
+      wantedBy = [ "initrd.target" ];
+      requires = [ "dev-tpm0.device" ];
+      after = [ "dev-tpm0.device" ];
+    };
+
+    systemd.services.systemd-pcrphase-sysinit = {
+      wantedBy = [ "sysinit.target" ];
+    };
+
+    systemd.services.systemd-pcrphase = {
+      wantedBy = [ "sysinit.target" ];
+    };
+
     environment.etc = {
       systemd-pcrlock-builtin = {
         target = "pcrlock.d";
         source = "${config.systemd.package}/lib/pcrlock.d";
       };
     };
+
+    boot.initrd.services.udev.packages = [
+      (pkgs.runCommand "initrd-tpm-udev-rules" { } ''
+        mkdir -p $out/etc/udev/rules.d
+        cat <<'EOF' > $out/etc/udev/rules.d/10-tpm.rules
+        KERNEL=="tpm[0-9]*", TAG+="systemd"
+        EOF
+      '')
+    ];
   };
 
   testScript = (import ./common/efivariables-helper.nix) + ''
